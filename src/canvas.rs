@@ -154,6 +154,14 @@ impl GpuCanvasContext {
         None
     }
 
+    /// What an offscreen canvas holds.
+    pub fn offscreen_texture(&self) -> Option<&GpuTexture> {
+        match &self.target {
+            Target::Offscreen(texture) => texture.as_ref(),
+            Target::Window { .. } => None,
+        }
+    }
+
     /// Shows what was drawn. A browser does this by itself at the end of a task.
     pub fn present(&mut self) {
         if let (Target::Window { frame, .. }, Some((device, _))) =
