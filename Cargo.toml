@@ -1,0 +1,23 @@
+[package]
+name = "webgpu"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The browser's WebGPU API for native Rust, on Metal, Vulkan and Direct3D 12."
+repository = "https://github.com/polyforest/webgpu-rust"
+license = "UNLICENSED"
+publish = false
+
+[dependencies]
+log = "0.4"
+# No GLES: the renderer needs compute and storage textures everywhere.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+
+[dev-dependencies]
+bytemuck = "1"
+pollster = "1"
+
+# Shader translation is far too slow unoptimized; dependencies are built once.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
