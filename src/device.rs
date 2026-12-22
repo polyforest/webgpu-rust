@@ -191,7 +191,7 @@ impl GpuDevice {
     }
 
     /// `device.lost`.
-    pub fn on_lost(&self, handler: impl Fn(wgpu::DeviceLostReason, String) + Send + 'static) {
+    pub fn on_lost(&self, handler: impl Fn(crate::GpuDeviceLostReason, String) + Send + 'static) {
         self.device.set_device_lost_callback(handler);
     }
 
