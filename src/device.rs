@@ -1,5 +1,5 @@
 use crate::{promise::Promise, workers, *};
-use std::{borrow::Cow, cell::RefCell, future::Future, sync::Arc};
+use std::{borrow::Cow, cell::RefCell, sync::Arc};
 
 thread_local! {
     /// Error scopes belong to the thread that pushed them.
@@ -43,7 +43,9 @@ impl GpuDevice {
         }
     }
 
-    /// Blocks until everything submitted has finished and its callbacks have run.
+    /// Blocks until everything submitted has finished and its callbacks have run. A browser can't
+    /// block: await [`GpuQueue::on_submitted_work_done`] there.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn wait_idle(&self) -> Result<(), wgpu::PollError> {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -130,12 +132,14 @@ impl GpuDevice {
     ) -> Promise<Result<T, GpuError>> {
         let (promise, resolver) = Promise::new();
         let device = self.clone();
-        workers::run(move || {
+        workers::spawn(async move {
             let internal = device.device.push_error_scope(GpuErrorFilter::Internal);
             let validation = device.device.push_error_scope(GpuErrorFilter::Validation);
             let pipeline = create(&device);
-            let invalid = block_on(validation.pop());
-            let failed = block_on(internal.pop());
+            // Both are popped before either is awaited, as others may push theirs meanwhile. A
+            // browser has them settle once the pipeline is ready.
+            let (invalid, failed) = (validation.pop(), internal.pop());
+            let (invalid, failed) = (invalid.await, failed.await);
             resolver.resolve(match invalid.or(failed) {
                 Some(error) => Err(error),
                 None => Ok(pipeline),
@@ -169,11 +173,12 @@ impl GpuDevice {
         SCOPES.with_borrow_mut(|scopes| scopes.push((self.device.clone(), guard)));
     }
 
-    /// The first error the innermost scope of this device caught.
+    /// The first error the innermost scope of this device caught. The scope ends at once; natively
+    /// so does the promise.
     ///
     /// # Panics
     /// If this thread has no scope open on this device.
-    pub fn pop_error_scope(&self) -> Option<GpuError> {
+    pub fn pop_error_scope(&self) -> Promise<Option<GpuError>> {
         let guard = SCOPES.with_borrow_mut(|scopes| {
             let top = scopes
                 .iter()
@@ -182,7 +187,10 @@ impl GpuDevice {
                 .remove(top.expect("no error scope is open on this thread"))
                 .1
         });
-        block_on(guard.pop())
+        let (promise, resolver) = Promise::new();
+        let popped = guard.pop();
+        promise::settle(async move { resolver.resolve(popped.await) });
+        promise
     }
 
     /// `device.onuncapturederror`.
@@ -251,17 +259,5 @@ impl GpuQueue {
         self.queue
             .on_submitted_work_done(move || resolver.resolve(()));
         promise
-    }
-}
-
-/// Error scopes settle at once natively; this only unwraps their future.
-fn block_on<T>(future: impl Future<Output = T>) -> T {
-    let mut future = std::pin::pin!(future);
-    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
-    loop {
-        if let std::task::Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-        std::thread::yield_now();
     }
 }

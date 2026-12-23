@@ -107,8 +107,8 @@ fn error_scopes_nest() {
         usage: GpuBufferUsage::MAP_READ | GpuBufferUsage::MAP_WRITE | GpuBufferUsage::STORAGE,
         mapped_at_creation: false,
     });
-    assert!(device.pop_error_scope().is_some());
-    assert!(device.pop_error_scope().is_none());
+    assert!(device.pop_error_scope().wait().is_some());
+    assert!(device.pop_error_scope().wait().is_none());
 }
 
 #[test]

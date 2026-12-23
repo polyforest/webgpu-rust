@@ -1,9 +1,10 @@
-//! The browser's WebGPU API for native Rust.
+//! The browser's WebGPU API for Rust, natively and in the browser itself.
 //!
 //! Objects, method names and argument order follow the
 //! [WebGPU specification](https://gpuweb.github.io/gpuweb/), in snake case, so code written for
 //! `navigator.gpu` ports line by line. `wgpu` does the work underneath, on Metal (macOS), Vulkan
-//! (Linux, Windows) and Direct3D 12 (Windows).
+//! (Linux, Windows) and Direct3D 12 (Windows), and calls the browser's own WebGPU in one
+//! (`wasm32-unknown-unknown`).
 //!
 //! Where native differs from a browser:
 //! - Nothing presents by itself: call [`GpuCanvasContext::present`] at the end of a frame.

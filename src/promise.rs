@@ -16,7 +16,7 @@ struct Shared<T> {
 }
 
 /// A value that arrives later. Poll it from a frame loop with [`try_take`](Self::try_take),
-/// `.await` it, or block a worker thread on it with [`wait`](Self::wait).
+/// `.await` it, or natively block a worker thread on it with `wait`.
 pub struct Promise<T>(Arc<Shared<T>>);
 
 pub(crate) struct Resolver<T>(Arc<Shared<T>>);
@@ -39,7 +39,8 @@ impl<T> Promise<T> {
     }
 
     /// Blocks until the value arrives. Promises settled by [`GpuDevice::tick`](crate::GpuDevice::tick)
-    /// need another thread ticking the device; pipelines don't.
+    /// need another thread ticking the device; pipelines don't. A browser can't block.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn wait(self) -> T {
         let mut state = self.0.state.lock().unwrap();
         loop {
@@ -77,5 +78,28 @@ impl<T> Future for Promise<T> {
                 Poll::Pending
             }
         }
+    }
+}
+
+/// Has something settle that the browser, and natively nobody, needs time for.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn settle(future: impl Future<Output = ()> + 'static) {
+    wasm_bindgen_futures::spawn_local(future);
+}
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn settle(future: impl Future<Output = ()>) {
+    block_on(future);
+}
+
+/// Error scopes settle at once natively; this only unwraps their future.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn block_on<T>(future: impl Future<Output = T>) -> T {
+    let mut future = std::pin::pin!(future);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(value) = future.as_mut().poll(&mut context) {
+            return value;
+        }
+        std::thread::yield_now();
     }
 }
