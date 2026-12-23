@@ -6,7 +6,7 @@ rust-version = "1.88"
 description = "The browser's WebGPU API for Rust, on Metal, Vulkan and Direct3D 12 and in browsers."
 repository = "https://github.com/polyforest/webgpu-rust"
 license = "UNLICENSED"
-publish = false
+publish = ["webgpu-rust"]
 
 [dependencies]
 log = "0.4"

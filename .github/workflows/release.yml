@@ -1,0 +1,60 @@
+name: Release
+# A tag such as v0.2.0 packs the crates, puts them on the repository's releases page and adds them to the index that
+# cargo reads at https://polyforest.github.io/<repository>/. three-rust and vinyl-rust call this for theirs.
+on:
+  push:
+    tags: ["v*"]
+  workflow_call:
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  release:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: polyforest/webgpu-rust
+          sparse-checkout: .github/release
+          path: tools
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: crates
+          path: index
+      - name: Test and pack
+        working-directory: source
+        run: |
+          cargo test --workspace --locked
+          cargo package --workspace --locked
+          for file in target/package/*.crate; do
+            case "$file" in
+              *-"${TAG#v}".crate) ;;
+              *) echo "::error::$file isn't of the version that $TAG names" && exit 1 ;;
+            esac
+          done
+      # What is in the index has to be the very files that were released, also when this runs again.
+      - name: Release
+        working-directory: source
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" target/package/*.crate --verify-tag --generate-notes
+          gh release download "$TAG" --pattern "*.crate" --dir ../released
+      - name: Add to the index
+        run: |
+          python3 tools/.github/release/index.py index source released/*.crate
+          cd index
+          git add .
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "release: $TAG"
+          git push origin HEAD:crates
