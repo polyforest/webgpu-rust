@@ -1,5 +1,5 @@
 // What wgpu leaves out in a browser: it has no `createRenderPipelineAsync` or `createComputePipelineAsync`, and forgets
-// about `occlusionQuerySet`. `browser.rs` has the other half.
+// about `occlusionQuerySet` and most of `GPUAdapterInfo`. `browser.rs` has the other half.
 
 const { port1, port2 } = new MessageChannel()
 /** How much of a turn describing pipelines may take, in milliseconds. */
@@ -61,6 +61,21 @@ export function prepare(device) {
   const module = device.createShaderModule.bind(device)
   // A pipeline that is there already needs none, but wgpu wants one.
   device.createShaderModule = (descriptor) => (ready ? {} : module(descriptor))
+}
+
+/** Of the last adapter that the browser handed out. */
+let info
+const request = globalThis.GPU?.prototype.requestAdapter
+if (request)
+  GPU.prototype.requestAdapter = async function (options) {
+    const adapter = await request.call(this, options)
+    info = adapter?.info
+    return adapter
+  }
+/** What that is, in words. Most browsers leave the description empty. */
+export function card() {
+  const { vendor, architecture, device, description } = info ?? {}
+  return description || [vendor, architecture, device].filter(Boolean).join(" ")
 }
 
 // `browser.rs` hands the set over where wgpu looks for timestamps.

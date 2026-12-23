@@ -1,5 +1,5 @@
-//! What wgpu leaves out in a browser: pipelines that are compiled beside the frames, and occlusion queries. wgpu calls
-//! the browser's own objects, so `browser.js` can step in between.
+//! What wgpu leaves out in a browser: pipelines that are compiled beside the frames, occlusion queries, and what the
+//! graphics card is. wgpu calls the browser's own objects, so `browser.js` can step in between.
 
 use crate::*;
 use std::{cell::RefCell, collections::VecDeque};
@@ -15,6 +15,8 @@ extern "C" {
     fn adopt(pipeline: &JsValue);
     #[wasm_bindgen(js_name = prepare)]
     fn change(device: &JsValue);
+    /// The name of the adapter that was requested last.
+    pub(crate) fn card() -> String;
 }
 
 type Job = Box<dyn FnOnce()>;

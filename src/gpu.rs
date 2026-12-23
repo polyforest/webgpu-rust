@@ -55,7 +55,11 @@ impl Gpu {
                 apply_limit_buckets: false,
             })
             .await?;
-        Ok(GpuAdapter { adapter })
+        Ok(GpuAdapter {
+            adapter,
+            #[cfg(target_arch = "wasm32")]
+            name: crate::browser::card(),
+        })
     }
 
     /// `canvas.getContext("webgpu")` for a window. On macOS call it on the main thread.
@@ -77,6 +81,8 @@ impl Gpu {
 #[derive(Clone, Debug)]
 pub struct GpuAdapter {
     pub(crate) adapter: wgpu::Adapter,
+    #[cfg(target_arch = "wasm32")]
+    name: String,
 }
 
 impl GpuAdapter {
@@ -88,7 +94,14 @@ impl GpuAdapter {
         self.adapter.limits()
     }
 
+    /// In a browser the name is made of what it tells of the vendor and the architecture.
     pub fn info(&self) -> wgpu::AdapterInfo {
+        #[cfg(target_arch = "wasm32")]
+        return wgpu::AdapterInfo {
+            name: self.name.clone(),
+            ..self.adapter.get_info()
+        };
+        #[cfg(not(target_arch = "wasm32"))]
         self.adapter.get_info()
     }
 
