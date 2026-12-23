@@ -13,6 +13,19 @@ impl GpuCommandEncoder {
         &mut self,
         descriptor: &GpuRenderPassDescriptor<'_>,
     ) -> GpuRenderPassEncoder {
+        // wgpu forgets this set in a browser. `browser.js` takes it from where the timestamps go.
+        #[cfg(target_arch = "wasm32")]
+        let descriptor = &GpuRenderPassDescriptor {
+            timestamp_writes: descriptor
+                .occlusion_query_set
+                .map(|query_set| wgpu::RenderPassTimestampWrites {
+                    query_set,
+                    beginning_of_pass_write_index: None,
+                    end_of_pass_write_index: None,
+                })
+                .or(descriptor.timestamp_writes.clone()),
+            ..descriptor.clone()
+        };
         GpuRenderPassEncoder {
             pass: self.encoder.begin_render_pass(descriptor).forget_lifetime(),
         }

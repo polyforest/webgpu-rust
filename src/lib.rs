@@ -10,12 +10,17 @@
 //! - Nothing presents by itself: call [`GpuCanvasContext::present`] at the end of a frame.
 //! - Nothing pumps callbacks by itself: call [`GpuDevice::tick`] once a frame.
 //! - A JavaScript promise is a [`Promise`], which can be polled, awaited or waited for.
+//!
+//! In a browser a render pass counts either what shows or its time. If it is to do both, it counts what shows.
 
+#[cfg(target_arch = "wasm32")]
+mod browser;
 mod canvas;
 mod device;
 mod encoder;
 mod gpu;
 mod promise;
+#[cfg(not(target_arch = "wasm32"))]
 mod workers;
 
 pub use canvas::{CanvasConfiguration, GpuCanvasContext};

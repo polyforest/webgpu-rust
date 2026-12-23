@@ -1,4 +1,6 @@
-use crate::{promise::Promise, workers, *};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::workers;
+use crate::{promise::Promise, *};
 use std::{borrow::Cow, cell::RefCell, sync::Arc};
 
 thread_local! {
@@ -16,6 +18,8 @@ pub struct GpuDevice {
 
 impl GpuDevice {
     pub(crate) fn new(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        crate::browser::prepare(&device);
         Self {
             adapter,
             device,
@@ -111,6 +115,7 @@ impl GpuDevice {
 
     /// `createRenderPipelineAsync`. `create` runs on a compile thread, so it can translate its
     /// shader modules there too, which is most of the cost. Any error it raises rejects the promise.
+    /// In a browser it runs between two frames, and must make one pipeline: the one that it returns.
     pub fn create_render_pipeline_async(
         &self,
         create: impl FnOnce(&GpuDevice) -> GpuRenderPipeline + Send + 'static,
@@ -126,6 +131,29 @@ impl GpuDevice {
         self.compile(create)
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn compile<T: crate::browser::Pipeline + 'static>(
+        &self,
+        create: impl FnOnce(&GpuDevice) -> T + 'static,
+    ) -> Promise<Result<T, GpuError>> {
+        let (promise, resolver) = Promise::new();
+        let device = self.clone();
+        crate::browser::later(move || {
+            // These catch what is wrong with its shaders, and tell more about it than the pipeline.
+            let internal = device.device.push_error_scope(GpuErrorFilter::Internal);
+            let validation = device.device.push_error_scope(GpuErrorFilter::Validation);
+            let made = crate::browser::start(&device, Box::new(create));
+            let (invalid, failed) = (validation.pop(), internal.pop());
+            promise::settle(async move {
+                let made = made.await;
+                let (invalid, failed) = (invalid.await, failed.await);
+                resolver.resolve(invalid.or(failed).map_or(made, Err));
+            });
+        });
+        promise
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn compile<T: Send + 'static>(
         &self,
         create: impl FnOnce(&GpuDevice) -> T + Send + 'static,
@@ -136,8 +164,7 @@ impl GpuDevice {
             let internal = device.device.push_error_scope(GpuErrorFilter::Internal);
             let validation = device.device.push_error_scope(GpuErrorFilter::Validation);
             let pipeline = create(&device);
-            // Both are popped before either is awaited, as others may push theirs meanwhile. A
-            // browser has them settle once the pipeline is ready.
+            // Both are popped before either is awaited, as others may push theirs meanwhile.
             let (invalid, failed) = (validation.pop(), internal.pop());
             let (invalid, failed) = (invalid.await, failed.await);
             resolver.resolve(match invalid.or(failed) {

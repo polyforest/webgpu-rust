@@ -17,6 +17,8 @@ wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl"
 # hands out may be marked as safe to send, which it is not otherwise.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl", "webgpu", "fragile-send-sync-non-atomic-wasm"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 
 [dev-dependencies]
